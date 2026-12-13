@@ -1,13 +1,12 @@
+# Se ejecuta solo cada vez que subes cambios en GitHub (o con el botón "Run workflow").
 name: Compilar APK
-
-# Se ejecuta solo cada vez que subes cambios a GitHub (o con el botón "Run workflow").
 on:
   push:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -16,14 +15,35 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      # Los servidores de GitHub ya traen el Android SDK instalado. Solo se aceptan las licencias y se
+      # asegura que estén las piezas que usa este proyecto (compileSdk 34).
+      - name: Preparar el Android SDK
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            "$SDKM" "platforms;android-34" "build-tools;34.0.0" || true
+          else
+            echo "No se encontro sdkmanager; se usa el SDK tal como viene."
+          fi
 
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Compilar APK de depuración
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
+
+      # Si falla, los errores de Kotlin salen arriba en la página de la ejecución (sección Annotations),
+      # sin tener que abrir el registro largo.
+      - name: Resumen de errores
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            grep -E "^e: " build.log | head -20 | while read -r l; do echo "::error::$l"; done
+            { echo '### Errores de compilación'; echo '```'; grep -E "^e: |What went wrong|Execution failed|FAILURE" -A3 build.log | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Guardar el APK para descargarlo
         uses: actions/upload-artifact@v4
