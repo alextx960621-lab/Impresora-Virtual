@@ -32,18 +32,36 @@ jobs:
       - name: Compilar APK de depuración
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
-          exit ${PIPESTATUS[0]}
+          # Si falla por un problema de red al bajar dependencias, se reintenta (hasta 3 veces).
+          for i in 1 2 3; do
+            EXTRA=""
+            if [ "$i" -gt 1 ]; then EXTRA="--refresh-dependencies"; fi
+            ./gradlew assembleDebug --stacktrace --console=plain $EXTRA 2>&1 | tee build.log
+            CODE=${PIPESTATUS[0]}
+            if [ "$CODE" -eq 0 ]; then exit 0; fi
+            if [ "$i" -lt 3 ] && grep -qE "Could not (resolve|GET|find|HEAD)|Read timed out|Connection reset|Connect timed out|Received status code 5" build.log; then
+              echo "::warning::Fallo de red al bajar dependencias; reintentando ($i de 3)..."
+              sleep 20
+            else
+              exit "$CODE"
+            fi
+          done
 
-      # Si falla, los errores de Kotlin salen arriba en la página de la ejecución (sección Annotations),
+      # Si falla, la causa sale arriba en la página de la ejecución (sección Annotations),
       # sin tener que abrir el registro largo.
       - name: Resumen de errores
         if: failure()
         run: |
-          if [ -f build.log ]; then
-            grep -E "^e: " build.log | head -20 | while read -r l; do echo "::error::$l"; done
-            { echo '### Errores de compilación'; echo '```'; grep -E "^e: |What went wrong|Execution failed|FAILURE" -A3 build.log | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          [ -f build.log ] || exit 0
+          junta() { sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g'; }
+          E=$(grep -E "^e: " build.log | head -12 | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | junta)
+          [ -n "$E" ] && echo "::error title=Errores de Kotlin::$E"
+          W=$(grep -E "What went wrong" -A12 build.log | head -20 | junta)
+          [ -n "$W" ] && echo "::error title=Que dice Gradle::$W"
+          O=$(grep -nE "error:|Error:|FAILED|Could not|Unresolved reference|AAPT|Manifest merger|Duplicate" build.log | head -12 | junta)
+          [ -n "$O" ] && echo "::error title=Otras lineas::$O"
+          { echo '### Errores de compilación'; echo '```'; grep -E "^e: |What went wrong|Execution failed|FAILURE" -A3 build.log | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
 
       - name: Guardar el APK para descargarlo
         uses: actions/upload-artifact@v4
