@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # para publicar la Release «ultima» que usa la app para actualizarse
     steps:
       - uses: actions/checkout@v4
 
@@ -69,3 +71,23 @@ jobs:
           name: ImpresoraVirtual-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      # Publica la última versión en una Release fija llamada «ultima»: la app Impresora Virtual consulta
+      # version.json de ahí y ofrece «Descargar e instalar». También sirve para bajar el APK sin entrar a Actions:
+      #   https://github.com/${{ github.repository }}/releases/download/ultima/ImpresoraVirtual.apk
+      - name: Publicar la versión «ultima»
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p salida
+          cp app/build/outputs/apk/debug/*.apk salida/ImpresoraVirtual.apk
+          CODE=$((1000 + GITHUB_RUN_NUMBER))
+          printf '{"versionCode":%s,"versionName":"1.1.%s","url":"https://github.com/%s/releases/download/ultima/ImpresoraVirtual.apk"}\n' \
+            "$CODE" "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" > salida/version.json
+          cat salida/version.json
+          gh release delete ultima --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create ultima salida/ImpresoraVirtual.apk salida/version.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Última versión (compilación $GITHUB_RUN_NUMBER)" \
+            --notes "APK de prueba de la Impresora Virtual, compilación $GITHUB_RUN_NUMBER. La app se actualiza sola desde aquí."

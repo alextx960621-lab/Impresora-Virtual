@@ -250,6 +250,15 @@ fun main() {
         check("IPP: GET / muestra una página", get.startsWith("HTTP/1.1 200") && get.contains("ipp://"))
         srv.stop(); pool.shutdownNow()
     }
+    // Actualización desde GitHub: lectura de version.json
+    val good = """{"versionCode":1007,"versionName":"1.1.7","url":"https://github.com/alextx960621-lab/Impresora-Virtual/releases/download/ultima/ImpresoraVirtual.apk"}"""
+    val ui = UpdateInfo.parse(good)
+    check("version.json válido se lee", ui != null && ui.versionCode == 1007L && ui.versionName == "1.1.7" && ui.apkUrl.endsWith("ImpresoraVirtual.apk"))
+    check("versión más nueva que la instalada", ui!!.isNewerThan(1006L) && !ui.isNewerThan(1007L) && !ui.isNewerThan(2000L))
+    check("version.json con espacios y saltos de línea", UpdateInfo.parse("{\n  \"versionCode\" : 5,\n  \"versionName\": \"1.1.5\",\n  \"url\": \"https://github.com/alextx960621-lab/Impresora-Virtual/releases/download/ultima/x.apk\"\n}") != null)
+    check("enlace de otro sitio: se rechaza", UpdateInfo.parse(good.replace("github.com/alextx960621-lab", "evil.example.com/x")) == null)
+    check("enlace de otro repositorio: se rechaza", UpdateInfo.parse(good.replace("Impresora-Virtual/releases", "Otro/releases")) == null)
+    check("json incompleto o basura: null", UpdateInfo.parse("{}") == null && UpdateInfo.parse("<html>404</html>") == null && UpdateInfo.parse("") == null)
     println(if (fails == 0) "\nTODO OK" else "\n$fails FALLAS")
     if (fails > 0) System.exit(1)
 }

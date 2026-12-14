@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -235,6 +238,10 @@ fun Screen() {
             }
             Spacer(Modifier.height(8.dp))
         }
+        item {
+            UpdateCard()
+            Spacer(Modifier.height(8.dp))
+        }
         items(tickets, key = { it.id }) { t ->
             Column(Modifier.fillMaxWidth().background(Color(0xFFE5E7EB))) {
                 Paper(t, settings.cols)
@@ -254,6 +261,62 @@ fun Screen() {
     if (showFaults) FaultsDialog(faults) { showFaults = false }
     if (showConns) ConnDialog(conns) { showConns = false }
     hexOf?.let { HexDialog(it) { hexOf = null } }
+}
+
+/** Busca la versión nueva en GitHub al abrir la app (y con el botón) y la instala encima de la actual. */
+@Composable
+fun UpdateCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val installedCode = remember { UpdateInstaller.currentCode(ctx) }
+    val installedName = remember { UpdateInstaller.currentName(ctx) }
+    var info by remember { mutableStateOf<UpdateInfo?>(null) }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    fun check() {
+        scope.launch {
+            busy = true; message = "Buscando versión nueva…"
+            val r = withContext(Dispatchers.IO) { UpdateInstaller.fetch() }
+            busy = false
+            if (r == null) { info = null; message = "No se pudo consultar (¿hay internet?)" }
+            else if (r.isNewerThan(installedCode)) { info = r; message = "Hay una versión nueva: ${r.versionName}" }
+            else { info = null; message = "Ya tienes la última versión" }
+        }
+    }
+    fun install(i: UpdateInfo) {
+        scope.launch {
+            if (!UpdateInstaller.canInstall(ctx)) {
+                message = "Activa «Permitir desde esta fuente» y vuelve a pulsar «Descargar e instalar»."
+                try { ctx.startActivity(UpdateInstaller.permissionIntent(ctx)) } catch (_: Exception) { }
+                return@launch
+            }
+            busy = true; message = "Descargando…"
+            val f = withContext(Dispatchers.IO) { UpdateInstaller.download(ctx, i) }
+            busy = false
+            if (f == null) message = "La descarga falló. Prueba otra vez."
+            else {
+                message = "Abriendo el instalador de Android…"
+                try { ctx.startActivity(UpdateInstaller.installIntent(ctx, f)) } catch (e: Exception) { message = "No se pudo abrir el instalador: ${e.message}" }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { check() }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Actualización", fontWeight = FontWeight.Bold)
+            Text("Versión instalada: $installedName", fontSize = 12.sp, color = Color.Gray)
+            if (message.isNotEmpty()) Text(message, fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            Row {
+                OutlinedButton(onClick = { check() }, enabled = !busy) { Text("Buscar actualización") }
+                info?.let { i ->
+                    Button(onClick = { install(i) }, enabled = !busy, modifier = Modifier.padding(start = 8.dp)) { Text("Descargar e instalar") }
+                }
+            }
+        }
+    }
 }
 
 @Composable

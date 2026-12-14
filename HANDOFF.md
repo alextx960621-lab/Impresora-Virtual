@@ -35,3 +35,11 @@ servicio de impresión de Android (`VirtualPrintService` + `PdfTickets`: PDF →
 - El nombre del Bluetooth del teléfono se cambia al configurado y se restaura al detener (se guarda el original en SharedPreferences por si la app muere).
 - `Faults` se leen en cada trozo recibido: cambiar el simulador afecta a conexiones ya abiertas.
 - No se hicieron los lenguajes de etiquetas (CPCL/TSPL/STAR) del plan original: POS Control no los usa.
+
+## Turno 6: actualización desde GitHub y firma fija
+- `app/debug.keystore` (clave de depuración, contraseña `android`, alias `androiddebugkey`) firma SIEMPRE el APK; sin ella cada runner de GitHub firmaba distinto y no se podía actualizar encima.
+- `versionCode = 1000 + GITHUB_RUN_NUMBER`, `versionName = 1.1.<run>` cuando compila GitHub; fuera de GitHub quedan 4 y 1.1.0.
+- El flujo publica la Release `ultima` (se borra y se crea en cada subida a `main`) con `ImpresoraVirtual.apk` y `version.json`. La app lee `UpdateInfo.VERSION_URL` (core/UpdateInfo.kt, probado en JVM) y descarga/instala con `UpdateInstaller` (core/UpdateInstaller.kt) + `UpdateCard()` en MainActivity (Compose, sin compilar localmente).
+- Permiso nuevo `REQUEST_INSTALL_PACKAGES`; `file_paths.xml` con `cache-path updates/`.
+- Flujo con reintentos si falla la descarga de dependencias y espejo de Maven Central en `settings.gradle.kts`.
+- Pendiente: confirmar con Alex que la prueba WiFi (PowerShell) y Bluetooth (Hacerme visible) funcionan; ver LEEME-PRIMERO §5.

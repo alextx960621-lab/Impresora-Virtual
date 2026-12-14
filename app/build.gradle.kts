@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// En GitHub, cada compilación sube el número de versión (así Android deja actualizar encima y la app detecta la nueva).
+val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 android {
     namespace = "com.alex.impresoravirtual"
     compileSdk = 34
@@ -10,9 +12,12 @@ android {
         applicationId = "com.alex.impresoravirtual"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.1.0"
+        versionCode = if (ciRun != null) 1000 + ciRun else 4
+        versionName = if (ciRun != null) "1.1.$ciRun" else "1.1.0"
     }
+    // Clave de firma FIJA para las compilaciones de prueba: sin ella cada compilación de GitHub saldría firmada distinto
+    // y Android no dejaría instalar la versión nueva encima de la anterior. Es una clave de depuración, no secreta.
+    signingConfigs { getByName("debug") { storeFile = file("debug.keystore"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" } }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

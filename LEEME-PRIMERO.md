@@ -37,3 +37,19 @@ Si el círculo sale rojo ✘, entra al «Compilar APK», copia el mensaje de err
 - **Conexiones**: quién se conectó y cuándo. **Ajustes**: perfiles 58 mm / 80 mm, codificación, pitido y vibración.
 
 Más detalle técnico para quien siga el proyecto: `HANDOFF.md`.
+
+## 4. Actualizarse sola (desde la versión 1.1.x de GitHub)
+Cada vez que subes cambios con `subir-a-github.bat`, GitHub compila y publica el APK en la Release fija **ultima**.
+- La app, al abrirse, consulta esa Release. Si hay una versión más nueva muestra la tarjeta **Actualización › Descargar e instalar**.
+- La primera vez Android pide «Permitir desde esta fuente» (instalar apps desconocidas) para Impresora Virtual; se activa una sola vez.
+- Enlace directo al último APK (sin entrar a Actions): `https://github.com/alextx960621-lab/Impresora-Virtual/releases/download/ultima/ImpresoraVirtual.apk`
+- **Importante:** la primera versión con firma fija no se puede instalar encima de la que se instaló antes (otra firma). Una sola vez hay que **desinstalar** la app vieja e instalar esta. Desde entonces las actualizaciones se instalan encima y conservan los ajustes y el historial.
+
+## 5. Cómo probar cada canal
+**WiFi desde la PC (Windows).** La PC no descubre la impresora sola; se prueba con la IP que muestra la app (ejemplo `192.168.1.5`, puerto 9100). La PC y el teléfono tienen que estar en la **misma red WiFi** (no «red de invitados»). En PowerShell:
+```
+$c = New-Object Net.Sockets.TcpClient("192.168.1.5",9100); $b=[Text.Encoding]::UTF8.GetBytes("Hola desde la PC`n`n`n"); $c.GetStream().Write($b,0,$b.Length); $c.Close()
+```
+Si aparece el ticket en la app, el canal funciona. Para agregarla como impresora de Windows: *Configuración › Impresoras › Agregar › «La impresora que quiero no aparece» › Agregar con dirección IP*, tipo TCP/IP, la IP del teléfono, puerto 9100 y controlador «Generic / Text Only». También se puede agregar por IPP con la dirección `http://192.168.1.5:6310/ipp/print`.
+
+**Bluetooth desde otro teléfono.** En la impresora pulsa **Hacerme visible** y acepta el aviso de Android (dura 5 minutos). En el otro teléfono abre Ajustes › Bluetooth y busca **Impresora-Virtual**; empareja. Después envía desde una app de terminal Bluetooth o, en POS Control, elige esa impresora entre las emparejadas. Si no aparece: Bluetooth y Ubicación encendidos en el otro teléfono, y acerca los equipos.
